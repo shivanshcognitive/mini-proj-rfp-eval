@@ -69,10 +69,14 @@ Orchestrator Agent (agents/orchestrator.py or agents_autogen/autogen_pipeline.py
 rfp-evaluation/
 ├── app.py                          # Streamlit entry point (all 5 screens)
 ├── demo_validation_error_case.py   # Standalone Validation Tool error-case demo
+├── assets/
+│   ├── generate_rubik_icon.py      # Generates the cube logo/favicon (Pillow)
+│   └── rubik_icon.png              # The generated cube logo/favicon
 ├── requirements.txt
 ├── README.md
 ├── .gitignore
 ├── .streamlit/
+│   ├── config.toml                 # Theme colors/fonts (clean-enterprise light palette)
 │   └── secrets.toml.example        # copy → secrets.toml for your API key
 ├── database/
 │   ├── db_setup.py                 # schema + seed script (run standalone or auto-run by app.py)
@@ -328,7 +332,7 @@ into the `screenshots/` folder at the repo root:
 |---|---|---|---|
 | 1 | `01_criteria.png` | Criteria | The active-criteria table with weights summing to 100% |
 | 2 | `02_supplier_input.png` | Supplier Input | 4 PDFs uploaded, metadata filled in, validation messages visible |
-| 3 | `03_leaderboard.png` | Leaderboard | The ranked table + PPI bar chart after clicking "Evaluate Batch" |
+| 3 | `03_leaderboard.png` | Leaderboard | The gold/silver/bronze top-3 podium cards, plus the ranked table + PPI bar chart, after clicking "Evaluate Batch" |
 | 4 | `04_scorecard.png` | Detailed Scorecard | One supplier's per-criterion breakdown with evidence/justification expanded |
 | 5 | `05_run_details.png` | Run Details | RFP_RUN_ID, tie-break explanation, JSON download button |
 
