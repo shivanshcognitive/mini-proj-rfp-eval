@@ -67,25 +67,45 @@ with st.sidebar:
              "including free-tier options -- easiest for a class project.",
     )
     key_env_map = {
-        "OpenRouter (recommended)": "OPENROUTER_API_KEY",
-        "Anthropic": "ANTHROPIC_API_KEY",
-        "OpenAI": "OPENAI_API_KEY",
+        "OpenRouter (recommended)": ("OPENROUTER_API_KEY", "openrouter"),
+        "Anthropic": ("ANTHROPIC_API_KEY", "anthropic"),
+        "OpenAI": ("OPENAI_API_KEY", "openai"),
     }
-    target_env = key_env_map[provider_choice]
-    already_set = bool(os.environ.get(target_env))
-    if already_set:
-        st.success(f"{target_env} is already set (via secrets or env var).")
+    target_env, provider_hint = key_env_map[provider_choice]
+
+    # A key present in os.environ here can ONLY have gotten there from
+    # Streamlit secrets (mirrored once at startup, above) -- i.e. the app
+    # owner's own key, deliberately shared with every visitor. User-typed
+    # keys below are NEVER written to os.environ, specifically so they
+    # can't leak across concurrent sessions on a shared deployment (see
+    # session_api_key below).
+    owner_key_configured = bool(os.environ.get(target_env))
+
+    if "session_keys" not in st.session_state:
+        st.session_state.session_keys = {}
+
+    session_api_key = None
+    if owner_key_configured:
+        st.success(f"{target_env} is configured by the app owner (Streamlit secrets).")
     else:
         entered_key = st.text_input(
             f"{target_env}", type="password",
-            help="Not stored anywhere except this session's environment.",
+            help="Used only for YOUR current browser session. Never written "
+                 "to the shared server environment, never visible to other "
+                 "visitors. Only paste your own key into an app you trust -- "
+                 "if you're the one deploying this publicly, prefer setting "
+                 "it in Streamlit's Secrets panel instead, so visitors never "
+                 "need to enter one at all.",
         )
         if entered_key:
-            os.environ[target_env] = entered_key
-            st.success(f"{target_env} set for this session.")
+            st.session_state.session_keys[target_env] = entered_key
+            st.success(f"{target_env} set for this browser session only.")
         else:
-            st.warning(f"Enter a key, or set {target_env} in Streamlit "
-                        f"secrets / the environment before evaluating.")
+            st.warning(f"Enter a key for this session, or ask the app owner "
+                        f"to set {target_env} in Streamlit secrets.")
+        session_api_key = st.session_state.session_keys.get(target_env)
+
+    has_key = owner_key_configured or bool(session_api_key)
 
     st.divider()
     st.subheader("Past runs")
@@ -162,9 +182,7 @@ with tab_input:
         validation_msgs.append("Upload at least 2 supplier proposals to enable peer benchmarking.")
     if abs(active_weight_total() - 100) > 0.001:
         validation_msgs.append("Active criteria weights do not total 100% — fix before evaluating.")
-    if not (os.environ.get("OPENROUTER_API_KEY")
-            or os.environ.get("ANTHROPIC_API_KEY")
-            or os.environ.get("OPENAI_API_KEY")):
+    if not has_key:
         validation_msgs.append("No API key is set — enter one in the sidebar first.")
 
     for m in validation_msgs:
@@ -181,14 +199,24 @@ with tab_input:
         def on_progress(step, total, msg):
             progress_bar.progress(step / total, text=msg)
 
+        # Only pass an explicit api_key/provider when using a session-scoped
+        # key (i.e. the owner hasn't configured Streamlit secrets for this
+        # provider). Passing None here for either falls through to
+        # resolve_provider()'s environment-variable check, which will find
+        # the owner's key mirrored in os.environ at startup, if present.
+        eval_kwargs = {"api_key": session_api_key, "provider": provider_hint} \
+            if not owner_key_configured else {}
+
         with st.spinner(f"Running agentic evaluation workflow ({engine} engine)..."):
             if engine == "AutoGen":
                 result = run_autogen_batch_evaluation(
-                    supplier_inputs, get_active_criteria(), progress_callback=on_progress,
+                    supplier_inputs, get_active_criteria(),
+                    progress_callback=on_progress, **eval_kwargs,
                 )
             else:
                 result = run_batch_evaluation(
-                    supplier_inputs, get_active_criteria(), progress_callback=on_progress,
+                    supplier_inputs, get_active_criteria(),
+                    progress_callback=on_progress, **eval_kwargs,
                 )
         st.session_state.last_result = result
         progress_bar.progress(1.0, text="Done.")

@@ -45,7 +45,8 @@ def create_run() -> str:
 
 def run_batch_evaluation(supplier_inputs: list, active_criteria: list,
                           model: str = None, api_key: str = None, base_url: str = None,
-                          max_tokens: int = None, progress_callback=None) -> dict:
+                          max_tokens: int = None, provider: str = None,
+                          progress_callback=None) -> dict:
     """
     supplier_inputs: list of dicts:
         {
@@ -87,7 +88,7 @@ def run_batch_evaluation(supplier_inputs: list, active_criteria: list,
 
     # Fail fast, before creating a run row or touching the DB, if no LLM
     # provider can be resolved -- avoids a half-created run on a config error.
-    llm_tool.resolve_provider(model=model, api_key=api_key, base_url=base_url)
+    llm_tool.resolve_provider(model=model, api_key=api_key, base_url=base_url, provider=provider)
 
     # Step 3: Batch
     run_id = create_run()
@@ -105,6 +106,7 @@ def run_batch_evaluation(supplier_inputs: list, active_criteria: list,
         raw_json = llm_tool.evaluate_supplier(
             name, proposal_text, active_criteria,
             model=model, api_key=api_key, base_url=base_url, max_tokens=max_tokens,
+            provider=provider,
         )
         normalized, warnings = validation_tool.validate_and_normalize(raw_json, active_criteria, name)
 

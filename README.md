@@ -140,7 +140,11 @@ streamlit run app.py
 ```
 The sidebar's provider dropdown (OpenRouter / Anthropic / OpenAI) also
 accepts a key pasted directly into the app for a one-off session, if you'd
-rather not set an environment variable.
+rather not set an environment variable. **This is safe on a public
+deployment**: a key typed into the sidebar is stored only in that
+visitor's own `st.session_state`, never written to the shared server
+environment, so it can't leak to or be used by other concurrent visitors
+of the same app instance (see the security note under Deploy, below).
 
 ### Deploy to Streamlit Community Cloud
 1. Push this repo to GitHub.
@@ -150,6 +154,20 @@ rather not set an environment variable.
    mode for visitors to fall back to.
 4. Deploy — `requirements.txt` and `database/db_setup.py` (auto-run by
    `app.py`) handle the rest.
+
+**Security note on API keys and public deployments:** on Streamlit
+Community Cloud, one running app instance is shared by every concurrent
+visitor's browser session. `app.py` mirrors `st.secrets` into `os.environ`
+once at startup — that's intentional, since it represents the app owner's
+own key, deliberately shared with all visitors so they don't have to
+provide one. **A visitor's own key, typed into the sidebar, is never
+written to `os.environ`** — it's kept in that visitor's own
+`st.session_state` and passed explicitly as `api_key=...` into
+`run_batch_evaluation()` / `run_autogen_batch_evaluation()` for their
+requests only. This matters: writing a user-entered key into the process
+environment would make it usable by (or overwrite) other visitors' active
+sessions on the same shared app instance, since `os.environ` is global to
+the whole process, not scoped per browser session.
 
 ### Using Google Colab
 Streamlit doesn't run natively inside a Colab notebook cell, so

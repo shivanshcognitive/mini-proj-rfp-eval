@@ -74,14 +74,23 @@ Instructions:
 """
 
 
-def resolve_provider(model: str = None, api_key: str = None, base_url: str = None) -> dict:
+def resolve_provider(model: str = None, api_key: str = None, base_url: str = None,
+                      provider: str = None) -> dict:
     """
     Resolves which LLM backend a call should use, in priority order:
-      1. explicit api_key (+ optional base_url / model) passed by the caller
+      1. explicit api_key (+ optional base_url / model / provider) passed by the caller
       2. OPENROUTER_API_KEY env var  -> OpenRouter, model defaults to
          "openai/gpt-4o-mini" (OpenRouter's provider-prefixed naming)
       3. ANTHROPIC_API_KEY env var   -> direct Anthropic call
       4. OPENAI_API_KEY env var      -> direct OpenAI call
+
+    provider: only meaningful together with an explicit api_key -- hints
+    which backend that key belongs to: "openrouter" (default if omitted),
+    "anthropic", or "openai". Without this hint, an explicit api_key is
+    assumed to be an OpenRouter key (this project's recommended provider),
+    which would be wrong for an explicitly-Anthropic or -OpenAI key -- so
+    any caller accepting a user-chosen provider alongside a user-entered
+    key (e.g. a UI with a provider dropdown) should always pass this.
 
     Returns {"provider": "anthropic" | "openai_compatible", "api_key": ...,
              "model": ..., "base_url": ... (only for openai_compatible)}
@@ -89,6 +98,20 @@ def resolve_provider(model: str = None, api_key: str = None, base_url: str = Non
     Raises ValueError if none resolve -- there is no fallback.
     """
     if api_key:
+        if provider == "anthropic":
+            return {
+                "provider": "anthropic",
+                "api_key": api_key,
+                "model": model or DEFAULT_MODEL_ANTHROPIC,
+            }
+        if provider == "openai":
+            return {
+                "provider": "openai_compatible",
+                "api_key": api_key,
+                "base_url": base_url,  # None -> official OpenAI endpoint
+                "model": model or DEFAULT_MODEL_OPENAI,
+            }
+        # provider == "openrouter" or unspecified: default assumption
         return {
             "provider": "openai_compatible",
             "api_key": api_key,
@@ -131,14 +154,16 @@ def resolve_provider(model: str = None, api_key: str = None, base_url: str = Non
 
 
 def call_llm_live(prompt: str, model: str = None, api_key: str = None,
-                   base_url: str = None, max_tokens: int = None) -> str:
+                   base_url: str = None, max_tokens: int = None,
+                   provider: str = None) -> str:
     """Makes one real LLM call and returns the raw text response.
     max_tokens caps the OUTPUT length of this single call (defaults to
     DEFAULT_MAX_TOKENS=800, comfortably enough for a 5-criterion JSON
     scorecard with short justifications) -- lower it further if you're on
-    a tight token/credit budget, e.g. max_tokens=500.
+    a tight token/credit budget, e.g. max_tokens=500. provider is only
+    meaningful together with an explicit api_key -- see resolve_provider().
     """
-    cfg = resolve_provider(model=model, api_key=api_key, base_url=base_url)
+    cfg = resolve_provider(model=model, api_key=api_key, base_url=base_url, provider=provider)
     tokens = max_tokens if max_tokens is not None else DEFAULT_MAX_TOKENS
 
     if cfg["provider"] == "anthropic":
@@ -171,15 +196,16 @@ def call_llm_live(prompt: str, model: str = None, api_key: str = None,
 
 def evaluate_supplier(supplier_name: str, proposal_text: str, criteria: list,
                        model: str = None, api_key: str = None,
-                       base_url: str = None, max_tokens: int = None) -> str:
+                       base_url: str = None, max_tokens: int = None,
+                       provider: str = None) -> str:
     """
     Builds the evaluation prompt and makes a real LLM call, returning the
     raw JSON string response (not yet parsed/validated -- that's
-    tools/validation_tool.py's job). model/api_key/base_url/max_tokens are
-    passed straight to resolve_provider()/call_llm_live(); leave them None
-    to resolve purely from environment variables. Raises ValueError if no
-    API key resolves.
+    tools/validation_tool.py's job). model/api_key/base_url/max_tokens/
+    provider are passed straight to resolve_provider()/call_llm_live();
+    leave them None to resolve purely from environment variables. Raises
+    ValueError if no API key resolves.
     """
     prompt = build_prompt(supplier_name, proposal_text, criteria)
     return call_llm_live(prompt, model=model, api_key=api_key,
-                          base_url=base_url, max_tokens=max_tokens)
+                          base_url=base_url, max_tokens=max_tokens, provider=provider)
