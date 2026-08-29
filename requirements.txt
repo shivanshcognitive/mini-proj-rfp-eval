@@ -1,0 +1,11 @@
+streamlit>=1.35.0
+pandas>=2.0.0
+pdfplumber>=0.11.0
+pydantic>=2.5.0
+reportlab>=4.0.0
+anthropic>=0.34.0
+openai>=1.0.0
+
+# AutoGen engine (classic 0.x agent API: AssistantAgent/UserProxyAgent/
+# code_execution_config). ag2 >= 1.0 ships an incompatible API -- keep pinned.
+ag2[openai]==0.9.9
